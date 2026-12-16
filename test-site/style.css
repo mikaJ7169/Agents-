@@ -1,6 +1,204 @@
-body { font-family: sans-serif; margin: 0; }
-.hero { position: relative; height: 200px; }
-.hero img { position: absolute; top: 0; left: 0; width: 300px; }
-.legende { position: absolute; top: 10px; left: 10px; color: black; }
-.texte { line-height: 1.05; max-width: 300px; }
-.fixe { position: fixed; bottom: 0; left: 0; background: gold; padding: 8px; }
+/* ============================================================
+   Site de test — feuille de style refondue
+   Identité : papier chaud, encre profonde, un accent terracotta.
+   Grille d'espacement sur base 8 px, interligne du texte courant 1.6.
+   ============================================================ */
+
+:root {
+  --papier: #f7f4ee;
+  --surface: #ffffff;
+  --encre: #211d19;
+  --encre-douce: #5c554c;
+  --accent: #a03d1e;
+  --accent-foncé: #7e2f15;
+  --bord: #e3ddd2;
+  --focus: #1a5fb4;
+  --ombre: 0 1px 2px rgba(33, 29, 25, 0.08), 0 8px 24px rgba(33, 29, 25, 0.10);
+  --wrap: 68ch;
+  --rayon: 10px;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --papier: #16140f;
+    --surface: #1f1c16;
+    --encre: #f0ebe1;
+    --encre-douce: #b3aa9c;
+    --accent: #e07a52;
+    --accent-foncé: #f0937a;
+    --bord: #3a352c;
+    --focus: #8ab6f0;
+    --ombre: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: var(--encre);
+  background: var(--papier);
+}
+
+.wrap {
+  width: min(100% - 2.5rem, var(--wrap));
+  margin-inline: auto;
+}
+
+/* --- Lien d'évitement --- */
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  z-index: 10;
+  padding: 0.5rem 1rem;
+  background: var(--encre);
+  color: var(--papier);
+  border-radius: 0 0 var(--rayon) var(--rayon);
+  text-decoration: none;
+  transition: top 0.15s ease-out;
+}
+.skip-link:focus-visible { top: 0; }
+
+/* --- En-tête --- */
+.site-header {
+  border-bottom: 1px solid var(--bord);
+  background: var(--papier);
+}
+.header-inner {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 1rem;
+}
+.wordmark {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.site-nav a {
+  color: var(--encre-douce);
+  text-decoration: none;
+  padding-block: 0.25rem;
+  border-bottom: 2px solid transparent;
+}
+.site-nav a:hover { color: var(--encre); }
+.site-nav a[aria-current="page"] {
+  color: var(--encre);
+  border-bottom-color: var(--accent);
+}
+
+/* --- Contenu --- */
+main { padding-block: clamp(2.5rem, 6vw, 4.5rem) clamp(3rem, 7vw, 5rem); }
+
+.eyebrow {
+  margin: 0 0 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+h1 {
+  margin: 0 0 clamp(1.5rem, 4vw, 2.5rem);
+  font-family: var(--serif);
+  font-size: clamp(2.5rem, 6vw, 4rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+/* --- Figure hero : image plein bloc, légende dessous, jamais superposée --- */
+.hero { margin: 0 0 clamp(1.5rem, 4vw, 2.5rem); }
+.hero img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--surface);
+  border: 1px solid var(--bord);
+  border-radius: var(--rayon);
+}
+.legende {
+  margin-top: 0.75rem;
+  font-size: 0.9375rem;
+  color: var(--encre-douce);
+}
+.legende::before {
+  content: "";
+  display: inline-block;
+  width: 1.5rem;
+  height: 2px;
+  background: var(--accent);
+  vertical-align: middle;
+  margin-right: 0.5rem;
+}
+
+/* --- Texte courant : mesure lisible (~65 caractères), interligne 1.6 --- */
+.texte {
+  max-width: 62ch;
+  margin: 0;
+  line-height: 1.6;
+  font-size: 1.0625rem;
+}
+
+/* --- Pied de page --- */
+.site-footer {
+  border-top: 1px solid var(--bord);
+  padding-block: 1.5rem;
+  margin-bottom: 4.5rem; /* dégage le bouton flottant */
+}
+.site-footer p {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--encre-douce);
+}
+
+/* --- Bouton flottant : vrai élément interactif, état focus visible --- */
+.fixe {
+  position: fixed;
+  bottom: 1.25rem;
+  left: 1.25rem;
+  z-index: 5;
+  display: inline-block;
+  padding: 0.625rem 1.125rem;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 999px;
+  box-shadow: var(--ombre);
+  transition: background-color 0.15s ease-out, transform 0.15s ease-out;
+}
+.fixe:hover { background: var(--accent-foncé); transform: translateY(-1px); }
+.fixe:active { transform: translateY(0); }
+
+/* --- Focus visible partout (WCAG 2.4.7) --- */
+a:focus-visible,
+button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (max-width: 480px) {
+  .fixe { left: 1rem; bottom: 1rem; }
+  .header-inner { padding-block: 0.75rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
