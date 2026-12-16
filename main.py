@@ -54,7 +54,7 @@ résultat du re-rendu, et lien de la pull request créée (ou l'expliquation de 
 
 agent = agents.Agent(
     model="mistral-large-latest",
-    name="verification site",
+    name="verification-site",
     instructions=INSTRUCTIONS,
     connectors=[agents.connector("github_app")],
     environment=agents.MistralSandbox(),
