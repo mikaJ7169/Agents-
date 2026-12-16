@@ -1,0 +1,6 @@
+body { font-family: sans-serif; margin: 0; }
+.hero { position: relative; height: 200px; }
+.hero img { position: absolute; top: 0; left: 0; width: 300px; }
+.legende { position: absolute; top: 10px; left: 10px; color: black; }
+.texte { line-height: 1.05; max-width: 300px; }
+.fixe { position: fixed; bottom: 0; left: 0; background: gold; padding: 8px; }
