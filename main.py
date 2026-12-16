@@ -57,7 +57,7 @@ agent = agents.Agent(
     name="verification-site",
     instructions=INSTRUCTIONS,
     connectors=[agents.connector("github_app")],
-    environment=agents.MistralSandbox(),
+    environment=agents.MistralSandbox(network=agents.Network.all()),
 )
 
 
