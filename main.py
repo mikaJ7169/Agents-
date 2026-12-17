@@ -26,9 +26,14 @@ demande-la avant de commencer.
    - mise en page cassée (éléments hors écran, défilement horizontal indésirable, grille désalignée) ;
    - facilité de lecture (taille de police, contraste, `line-height` < 1.4 pour du texte courant, interligne) ;
    - cohérence entre les fichiers/images/documents affichés et les textes écrits à côté (légendes,
-     alt, descriptions qui contredisent l'image ou le document référencé).
+     alt, descriptions qui contredisent l'image ou le document référencé) ;
+   - **fautes d'orthographe, de grammaire et de typographie** dans tout le texte visible du site :
+     titres, sous-titres, paragraphes, boutons, légendes, attributs `alt`, textes des documents
+     référencés (PDF/Markdown) si lisibles. Corrige les accords, la ponctuation, les majuscules
+     manquantes, les espaces insécables avant ; : ! ? etc.
 5. **Correction** : pour chaque défaut confirmé, applique la correction **minimale** dans le fichier
-   concerné (espacement, marges, `z-index`/ordre, `line-height`, chemins, ou texte incohérent).
+   concerné (espacement, marges, `z-index`/ordre, `line-height`, chemins, texte incohérent ou fautes
+   d'orthographe).
    Ne reformate pas tout le fichier, ne change pas le style global, ne touche à rien d'autre.
 6. **Vérification après correction** : re-rends le site et re-fais les captures. Confirme que chaque
    défaut est résolu et qu'aucune régression visuelle n'est apparue. Si une correction a créé un
