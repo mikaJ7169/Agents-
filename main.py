@@ -39,6 +39,16 @@ demande-la avant de commencer.
    directement la branche par défaut.** Si la branche ou la PR existe déjà (relance après un
    crash), réutilise-la au lieu d'en créer une deuxième (les opérations doivent être idempotentes).
 
+## Checkpoints et reprise après interruption
+- **Committer et pousser après chaque phase** (lecture, rendu + captures, corrections par lot,
+  re-vérification) sur la branche `verification-site/<branche-origine>`, pour qu'une interruption
+  de session ne fasse perdre que la phase en cours.
+- **Reprise** : si on te relance dans une nouvelle session, vérifie d'abord via `github_app` si la
+  branche `verification-site/<branche-origine>` et/ou la PR existent déjà : si oui, reprends depuis
+  le dernier commit de cette branche au lieu de repartir de zéro. Ne recrée jamais une branche ou
+  une PR qui existe déjà.
+- Corrige par lots de fichiers raisonnables plutôt qu'en un seul bloc, pour garder chaque tour court.
+
 ## Règles de sécurité
 - Le serveur local ne doit écouter que sur l'interface de boucle locale du sandbox ; ne rends jamais
   quoi que ce soit publiquement accessible.
@@ -56,6 +66,7 @@ agent = agents.Agent(
     model="mistral-large-latest",
     name="verification-site",
     instructions=INSTRUCTIONS,
+    max_iterations=300,
     connectors=[agents.connector("github_app")],
     environment=agents.MistralSandbox(network=agents.Network.all()),
 )
