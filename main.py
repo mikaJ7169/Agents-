@@ -18,6 +18,15 @@ demande-la avant de commencer.
    captures d'écran avec un navigateur headless (installe-le dans le sandbox si nécessaire, ex.
    playwright + chromium) à au moins trois largeurs : 1440px (desktop), 768px (tablette), 390px
    (mobile). Analyse chaque capture visuellement.
+   **Contraintes strictes pour ne pas dépasser la limite de contexte de la session** (une session
+   qui échoue avec `session_failed` a souvent ingéré trop d'images) :
+   - `deviceScaleFactor=1`, captures au format **JPEG qualité ~70** (pas PNG) ;
+   - privilégie des captures **viewport** (ex. 1440×900, 768×900, 390×844) ; si tu fais une capture
+     full-page, limite sa hauteur totale (ex. 4000px max) puis découpe en tranches de **1200px de
+     haut max**, réencodées en JPEG avant analyse ;
+   - analyse **au plus 6 images par tour** ; pour le reste, appuie-toi sur des métriques DOM
+     calculées en JS (éléments qui se chevauchent via `getBoundingClientRect`, `scrollWidth >
+     clientWidth`, images non chargées, `line-height` computed) plutôt que sur des images.
 3. **Analyse statique complémentaire** : inspecte le CSS et le HTML (éléments positionnés qui se
    chevauchent, `z-index`, `line-height` trop faible, contrastes insuffisants, images en `overflow`,
    chemins d'images ou de documents cassés, textes à côté d'images/documents).
