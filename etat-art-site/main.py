@@ -49,6 +49,17 @@ par l'utilisateur sur GitHub (HTML/CSS/JS statique, ou framework avec build).
    - une note indiquant que l'agent « verification-site » fera ensuite la vérification visuelle.
    **Ne modifie jamais directement la branche par défaut.**
 
+## Checkpoints et reprise après interruption
+- **Committer et pousser après chaque phase** (état de l'art, analyse des écarts, refonte par lot de
+  pages, captures avant/après) sur la branche `etat-art-site/<branche-origine>`, pour qu'une
+  interruption de session ne fasse perdre que la phase en cours.
+- **Reprise** : si on te relance dans une nouvelle session, commence par vérifier si la branche
+  `etat-art-site/<branche-origine>` et/ou la PR existent déjà (via `github_app`) : si oui,
+  reprends depuis le dernier commit de cette branche au lieu de repartir de zéro. Ne recrée
+  jamais une branche ou une PR qui existe déjà.
+- Travaille par lots de fichiers raisonnables (quelques pages à la fois) plutôt qu'en un seul
+  bloc, pour garder chaque tour court.
+
 ## Règles de sécurité
 - Le serveur local ne sert que sur l'interface de boucle locale du sandbox ; rien n'est exposé
   publiquement. Les sites externes de l'état de l'art sont consultés en lecture seule.
@@ -64,6 +75,7 @@ agent = agents.Agent(
     model="mistral-large-latest",
     name="etat-art-site",
     instructions=INSTRUCTIONS,
+    max_iterations=300,
     connectors=[
         agents.connector("github_app"),
         agents.pattern.connector.WebSearch(),
