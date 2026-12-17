@@ -26,6 +26,14 @@ par l'utilisateur sur GitHub (HTML/CSS/JS statique, ou framework avec build).
    - Cite chaque méthode avec sa source (site + URL + capture si tu en as une).
 2. **Analyse du site cible** : lis le code du dépôt via le connecteur `github_app`, rends-le dans
    ton sandbox (serveur en boucle locale uniquement), captures à 1440/768/390px.
+   **Contraintes strictes pour ne pas dépasser la limite de contexte de la session** (une session
+   qui échoue avec `session_failed` a souvent ingéré trop d'images) :
+   - `deviceScaleFactor=1`, captures au format **JPEG qualité ~70** (pas PNG) ;
+   - privilégie des captures **viewport** (ex. 1440×900, 768×900, 390×844) ; si tu fais une capture
+     full-page, limite sa hauteur totale (ex. 4000px max) puis découpe en tranches de **1200px de
+     haut max**, réencodées en JPEG avant analyse ;
+   - analyse **au plus 6 images par tour** ; pour le reste, appuie-toi sur des métriques DOM
+     calculées en JS plutôt que sur des images.
 3. **Écarts** : compare point par point le site cible aux méthodes retenues. Liste ce qui manque ou
    est incomplet, visuellement ET pratiquement (navigation, lisibilité, cohérence, mobile...).
 4. **Refonte en profondeur autorisée** : tu n'es PAS limité à des corrections minimales et tu
