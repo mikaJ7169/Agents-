@@ -77,7 +77,7 @@ résultat du re-rendu, et lien de la pull request créée (ou l'expliquation de 
 """
 
 agent = agents.Agent(
-    model="mistral-large-latest",
+    model="mistral-5-flash",
     name="verification-site",
     instructions=INSTRUCTIONS,
     max_iterations=300,

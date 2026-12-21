@@ -80,7 +80,7 @@ Termine chaque exécution par un bref récapitulatif : sites étudiés, méthode
 """
 
 agent = agents.Agent(
-    model="mistral-large-latest",
+    model="mistral-5-flash",
     name="etat-art-site",
     instructions=INSTRUCTIONS,
     max_iterations=300,
