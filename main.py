@@ -63,6 +63,9 @@ demande-la avant de commencer.
   une PR qui existe déjà.
 - Corrige par lots de fichiers raisonnables plutôt qu'en un seul bloc, pour garder chaque tour court.
 
+## Simplicité de l'interface
+- Ne surcharge pas la page avec des boutons ou des interactions inutiles ; privilégie quelques boutons bien choisis et des interactions limitées, tout en gardant le site pratique et sans supprimer une action nécessaire.
+
 ## Règles de sécurité
 - Le serveur local ne doit écouter que sur l'interface de boucle locale du sandbox ; ne rends jamais
   quoi que ce soit publiquement accessible.

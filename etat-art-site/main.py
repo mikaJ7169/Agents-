@@ -68,6 +68,9 @@ par l'utilisateur sur GitHub (HTML/CSS/JS statique, ou framework avec build).
 - Travaille par lots de fichiers raisonnables (quelques pages à la fois) plutôt qu'en un seul
   bloc, pour garder chaque tour court.
 
+## Simplicité de l'interface
+- Ne surcharge pas la page avec des boutons ou des interactions inutiles ; privilégie quelques boutons bien choisis et des interactions limitées, tout en gardant le site pratique et sans supprimer une action nécessaire.
+
 ## Règles de sécurité
 - Le serveur local ne sert que sur l'interface de boucle locale du sandbox ; rien n'est exposé
   publiquement. Les sites externes de l'état de l'art sont consultés en lecture seule.
