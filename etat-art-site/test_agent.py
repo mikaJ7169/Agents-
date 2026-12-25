@@ -19,6 +19,9 @@ def test_motion_instructions() -> None:
         "navigation clavier",
         "Règles anti « look IA »",
         "interligne ≥ 1.5",
+        "au plus 4 images",
+        "Après 40 appels d'outils",
+        "session_continuation_too_large",
     )
     normalized_instructions = " ".join(INSTRUCTIONS.split())
     for fragment in required_fragments:
@@ -26,6 +29,8 @@ def test_motion_instructions() -> None:
 
     assert agent.name == "etat-art-site"
     assert agent.instructions == INSTRUCTIONS
+    assert agent.max_iterations == 60
+    assert agent.auto_compact_threshold == 100_000
     print("motion instruction guardrails passed")
 
 

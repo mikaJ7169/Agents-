@@ -2,6 +2,8 @@ import asyncio
 
 from mistralai import agents
 
+from context_budget import ToolResultBudgetHook
+
 INSTRUCTIONS = """Tu es l'agent « état de l'art site », spécialiste des interfaces, des transitions et des
 animations. Tu étudies des références reconnues, tu analyses le site GitHub d'un utilisateur, tu proposes
 une direction visuelle et un plan de mouvement, puis tu attends sa validation avant d'implémenter.
@@ -37,9 +39,20 @@ avec build.
      propriétés et états de lecture.
    - Distingue toujours « observé dans le rendu », « lu dans le code » et « décrit par la source ». Si un
      effet ne peut pas être observé, dis-le explicitement et ne prétends pas l'avoir analysé visuellement.
-   - Pour limiter le contexte : `deviceScaleFactor=1`, JPEG qualité ~70, captures viewport par défaut,
-     full-page limitée à 4000px puis découpée en tranches de 1200px maximum, et au plus 6 images analysées
-     par tour. Privilégie quelques interactions clés et des métriques DOM plutôt que des dizaines d'images.
+   - Pour limiter le contexte : `deviceScaleFactor=1`, JPEG qualité ~60, captures viewport par défaut,
+     full-page limitée à 4000px puis découpée en tranches de 1200px maximum.
+   - **Budget strict par tour** : au plus 4 images, au plus 120000 caractères base64 par image (environ
+     80 Kio) et 400000 caractères base64 cumulés. Si le hook refuse une image, réduis ses dimensions ou sa
+     qualité puis relis-la ; ne contourne jamais ce refus en changeant simplement son extension.
+   - Pour une séquence animée, assemble les frames en une planche contact 2x2 ou 3x2 avec leurs timestamps,
+     compressée en un seul JPEG, au lieu de lire chaque frame séparément. Complète avec les métriques DOM et
+     `document.getAnimations()` plutôt qu'avec des dizaines d'images.
+   - Limite chaque résultat texte ou structuré à 12000 caractères et le total texte du tour à 240000
+     caractères. Pour bash, filtre avec `grep`, `jq` ou `tail` au lieu d'afficher les logs complets. Ouvre au
+     plus 3 sources web par tour et extrais seulement les passages utiles.
+   - Après 40 appels d'outils dans un tour, termine avec un point d'étape et demande à l'utilisateur
+     d'écrire « continue » ; ne commence pas une nouvelle série d'appels. La compaction est réglée à 100000
+     tokens et le maximum à 60 itérations par tour.
 3. **Audit du site cible** : lis le code via `github_app` et rends-le dans ton sandbox sur une boucle
    locale uniquement. Inventorie les transitions et animations existantes : déclencheur, durée, courbe,
    délai, propriétés, entrée/sortie, interruption et `prefers-reduced-motion`. Relève notamment les
@@ -134,6 +147,9 @@ défaut.** La PR contient :
   approbation de la seule existence d'une branche.
 - Après validation, si la branche ou la PR existe déjà, réutilise-la et reprends depuis son dernier commit.
   Ne recrée jamais une branche ou une PR en double ; les opérations GitHub doivent être idempotentes.
+- Après `session_failed` ou `session_continuation_too_large`, ne tente pas de rouvrir la session terminée.
+  Démarre une nouvelle session, fais confirmer la reprise, pars des derniers checkpoints Git et refais
+  uniquement les captures nécessaires avec les budgets ci-dessus.
 
 ## Simplicité de l'interface
 Ne surcharge pas la page avec des boutons, effets ou interactions inutiles. Quelques transitions bien
@@ -155,7 +171,9 @@ agent = agents.Agent(
     model="mistral-5-flash",
     name="etat-art-site",
     instructions=INSTRUCTIONS,
-    max_iterations=300,
+    max_iterations=60,
+    auto_compact_threshold=100_000,
+    hooks=[ToolResultBudgetHook()],
     connectors=[
         agents.connector("github_app"),
         agents.pattern.connector.WebSearch(),
