@@ -1,0 +1,12 @@
+agent_type = "subagent"
+display_name = "UX Strategist"
+description = "À déléguer après la lecture du brief pour définir l’audience, les parcours, l’arborescence, les wireframes et les critères d’acceptation, puis pour tout défaut de navigation ou de lisibilité pratique remonté par la QA."
+system_prompt_id = "ux-strategist"
+enabled_skills = ["ux-strategy"]
+enabled_tools = ["read_file", "skill"]
+
+[tools.read_file]
+permission = "always"
+
+[tools.skill]
+permission = "always"

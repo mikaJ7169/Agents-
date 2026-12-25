@@ -1,0 +1,12 @@
+agent_type = "subagent"
+display_name = "Content & SEO"
+description = "À déléguer en parallèle de la stratégie UX pour produire les contenus réels, la microcopy, les métadonnées et la structure sémantique, puis pour toute correction rédactionnelle ou tout défaut de contenu signalé par la QA."
+system_prompt_id = "content-seo"
+enabled_skills = ["content-seo"]
+enabled_tools = ["read_file", "skill"]
+
+[tools.read_file]
+permission = "always"
+
+[tools.skill]
+permission = "always"

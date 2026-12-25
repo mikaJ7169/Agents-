@@ -1,0 +1,15 @@
+agent_type = "agent"
+display_name = "Web Director"
+description = "Agent principal qui coordonne la création du site, constitue le dossier de preuves, délègue avec des briefs complets, arbitre les écarts, intègre les livrables et ne livre à distance qu’après approbation humaine explicite."
+system_prompt_id = "web-director"
+enabled_skills = ["web-orchestration"]
+enabled_tools = ["ask_user_question", "bash", "grep", "read_file", "skill", "search_replace", "task", "todo", "webfetch", "websearch", "write_file"]
+
+[tools.bash]
+permission = "ask"
+
+[tools.search_replace]
+permission = "ask"
+
+[tools.write_file]
+permission = "ask"

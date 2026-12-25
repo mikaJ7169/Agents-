@@ -1,0 +1,21 @@
+agent_type = "subagent"
+display_name = "Motion & Assets"
+description = "À déléguer après validation de la direction artistique, en parallèle du frontend dans une zone d’assets distincte, pour produire les assets optimisés et les micro-interactions utiles, puis pour les corrections qui relèvent de ce périmètre."
+system_prompt_id = "motion-assets"
+enabled_skills = ["motion-assets"]
+enabled_tools = ["read_file", "skill", "search_replace", "write_file", "bash"]
+
+[tools.read_file]
+permission = "always"
+
+[tools.skill]
+permission = "always"
+
+[tools.search_replace]
+permission = "ask"
+
+[tools.write_file]
+permission = "ask"
+
+[tools.bash]
+permission = "ask"
