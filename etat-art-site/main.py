@@ -5,8 +5,12 @@ from typing import Any, Sequence
 from mistralai import agents
 
 from web_studio_tools import (
-    PERMISSION_POLICY,
     SafetyGuardrail,
+    build_permission_policy,
+    director_bash,
+    director_edit,
+    director_read,
+    director_write,
     frontend_bash,
     frontend_edit,
     frontend_write,
@@ -18,6 +22,25 @@ from web_studio_tools import (
 )
 
 PROJECT_DIR = Path(__file__).resolve().parent
+ROOT_MAX_ITERATIONS = 120
+ROOT_AUTO_COMPACT_THRESHOLD = 60_000
+CHILD_AUTO_COMPACT_THRESHOLD = 50_000
+SHARED_CONTEXT_INSTRUCTIONS = """
+
+## Limite de contexte et outils effectifs
+- Réponds en moins de 1000 mots avec des chemins et des extraits courts, jamais un fichier complet ou une image.
+- Les outils génériques `file_system` sont refusés par la politique, même s’ils sont visibles : utilise uniquement tes outils métier.
+- Si le sandbox ou un outil est indisponible, déclare le contrôle non exécuté avec la raison au lieu de simuler.
+"""
+ROOT_CONTEXT_INSTRUCTIONS = """
+
+## Autonomie contrôlée et préservation du contexte
+- Utilise `director_read` pour les lectures bornées, `director_write` et `director_edit` pour intégrer le site après approbation, et `director_bash` pour toute commande après approbation. Les outils génériques `file_system` sont refusés.
+- Sont automatiques : lectures bornées, recherche web, lectures GitHub autorisées, skills, délégation et écritures dans les trois zones de travail. `qa_run` avec `full_page=true`, les commandes shell, les intégrations dans le site source et les écritures GitHub demandent toujours un accord.
+- N’injecte jamais une image ou un binaire dans la conversation et ne contourne pas cette règle par le shell. Transmets des chemins, des extraits et des métriques DOM.
+- Limite chaque brief à 1500 mots et chaque résultat de spécialiste à 1000 mots. Ne copie pas de fichiers complets dans les messages.
+- Si un avertissement de compaction ou une limite de plateforme apparaît, arrête le tour et demande une nouvelle session au lieu de répéter les appels ou de poursuivre l’historique saturé.
+"""
 
 
 def load_prompt(name: str) -> str:
@@ -36,12 +59,14 @@ def specialist(
     tools: Sequence[Any],
     max_iterations: int,
     include_skills: bool,
+    sandbox_access: str,
 ) -> agents.Subagent:
     return agents.Subagent(
         name=name,
         description=description,
-        instructions=load_prompt(name),
+        instructions=load_prompt(name) + SHARED_CONTEXT_INSTRUCTIONS,
         max_iterations=max_iterations,
+        auto_compact_threshold=CHILD_AUTO_COMPACT_THRESHOLD,
         tools=[read_project_file, *tools],
         hooks=[],
         mcps={},
@@ -54,59 +79,69 @@ def specialist(
             programmatic_tool_calling=False,
             background_processes=False,
         ),
-        sandbox_access="none",
+        sandbox_access=sandbox_access,
     )
 
 
-def build_subagents(*, include_skills: bool = True) -> list[agents.Subagent]:
+def build_subagents(
+    *,
+    include_skills: bool = True,
+    sandbox_access: str = "files",
+) -> list[agents.Subagent]:
     return [
         specialist(
             name="ux-strategist",
             description="Déléguer pour l’audience, l’arborescence, les parcours, les wireframes mobiles et les critères UX ; rapport texte sans modification.",
             skill="ux-strategy",
             tools=[],
-            max_iterations=40,
+            max_iterations=24,
             include_skills=include_skills,
+            sandbox_access=sandbox_access,
         ),
         specialist(
             name="art-director",
             description="Déléguer pour trois concepts visuels sourcés puis les design tokens après choix humain ; aucune écriture ni développement.",
             skill="art-direction",
             tools=[],
-            max_iterations=50,
+            max_iterations=32,
             include_skills=include_skills,
+            sandbox_access=sandbox_access,
         ),
         specialist(
             name="content-seo",
             description="Déléguer pour les textes réels, la microcopy, les alternatives, les métadonnées SEO et la relecture ; aucun fichier modifié.",
             skill="content-seo",
             tools=[],
-            max_iterations=40,
+            max_iterations=24,
             include_skills=include_skills,
+            sandbox_access=sandbox_access,
         ),
         specialist(
             name="frontend-engineer",
             description="Déléguer après validation pour les composants responsives et accessibles dans .web-studio/work/frontend/ uniquement.",
             skill="frontend-production",
             tools=[frontend_write, frontend_edit, frontend_bash],
-            max_iterations=80,
+            max_iterations=48,
             include_skills=include_skills,
+            sandbox_access=sandbox_access,
         ),
         specialist(
             name="motion-assets",
             description="Déléguer après validation pour les assets optimisés et le motion reduced dans .web-studio/work/motion/ uniquement.",
             skill="motion-assets",
             tools=[motion_write, motion_edit, motion_bash],
-            max_iterations=60,
+            max_iterations=36,
             include_skills=include_skills,
+            sandbox_access=sandbox_access,
         ),
         specialist(
             name="qa-reviewer",
             description="Déléguer pour les captures et métriques du rendu loopback avec qa_run ; aucun edit source et verdict probant ou non exécuté.",
             skill="visual-qa",
             tools=[qa_run],
-            max_iterations=60,
+            max_iterations=36,
             include_skills=include_skills,
+            sandbox_access=sandbox_access,
         ),
     ]
 
@@ -115,11 +150,17 @@ def coordinator_connectors() -> list[Any]:
     return [agents.connector("github_app"), agents.pattern.connector.WebSearch()]
 
 
+def coordinator_tools() -> list[Any]:
+    return [director_read, director_write, director_edit, director_bash]
+
+
 def build_agent(
     *,
     environment: Any = None,
     connectors: Sequence[Any] | None = None,
     include_skills: bool = True,
+    subagent_sandbox_access: str = "files",
+    auto_scoped_writes: bool = True,
 ) -> agents.Agent:
     if environment is None:
         environment = agents.MistralSandbox(network=agents.Network.all(), access="full")
@@ -128,10 +169,11 @@ def build_agent(
     return agents.Agent(
         model="mistral-5-flash",
         name="etat-art-site",
-        description="Web Director : coordonne six spécialistes pour concevoir, implémenter et vérifier un site professionnel avec approbations humaines.",
-        instructions=load_prompt("web-director"),
-        max_iterations=300,
-        tools=[],
+        description="Web Director autonome pour les lectures et zones de travail, avec approbations pour shell, intégration et publication.",
+        instructions=load_prompt("web-director") + ROOT_CONTEXT_INSTRUCTIONS,
+        max_iterations=ROOT_MAX_ITERATIONS,
+        auto_compact_threshold=ROOT_AUTO_COMPACT_THRESHOLD,
+        tools=coordinator_tools(),
         builtins=agents.Builtins(
             skills=include_skills,
             subagents=True,
@@ -139,8 +181,14 @@ def build_agent(
             background_processes=False,
         ),
         permission_mode="auto",
-        permission_policy=PERMISSION_POLICY,
-        subagents=build_subagents(include_skills=include_skills),
+        permission_policy=build_permission_policy(
+            include_skills=include_skills,
+            auto_scoped_writes=auto_scoped_writes,
+        ),
+        subagents=build_subagents(
+            include_skills=include_skills,
+            sandbox_access=subagent_sandbox_access,
+        ),
         subagent_policy=agents.SubagentPolicy(
             concurrent_child_turn_limit=6,
             max_depth=1,

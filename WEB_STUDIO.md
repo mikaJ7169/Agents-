@@ -4,6 +4,8 @@
 
 Le pilote approuvé dans [`etat-art-site/`](etat-art-site/) transforme le déploiement géré existant `etat-art-site` en **Web Director** avec six sous-agents Agents SDK. Il conserve le nom technique du déploiement, limite les connecteurs au coordinateur et documente la procédure navigateur, les approbations et les tests dans [son README](etat-art-site/README.md). L’agent indépendant `verification-site` reste inchangé.
 
+La révision **Autonomie contrôlée** automatise les lectures bornées, la recherche, la délégation et les écritures dans les zones de travail. Elle conserve un accord pour le shell, l’intégration au site source, le choix artistique, `full_page` et toute publication. Les outils génériques `file_system` sont refusés, les images ne sont pas injectées dans l’historique et les lectures/sorties sont bornées pour éviter les `session_failed` par saturation. Une session ayant atteint une limite de plateforme doit être remplacée par une nouvelle session.
+
 La configuration native `.vibe` ci-dessous est préservée pour les environnements Vibe compatibles. Elle ne doit pas être confondue avec le pilote SDK : dans la session Vibe Code Web inspectée, l’outil native `task` n’était pas exposé.
 
 ## Configuration native Vibe Code

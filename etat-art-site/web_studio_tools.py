@@ -22,8 +22,61 @@ SUBAGENT_NAMES = frozenset(
         "qa-reviewer",
     }
 )
-MAX_READ_BYTES = 200_000
-MAX_WRITE_BYTES = 100_000
+MAX_SOURCE_BYTES = 1_000_000
+DEFAULT_READ_CHARS = 12_000
+MAX_READ_CHARS = 32_000
+MAX_WRITE_BYTES = 50_000
+BINARY_SUFFIXES = frozenset(
+    {
+        ".avif",
+        ".bmp",
+        ".gif",
+        ".ico",
+        ".jpeg",
+        ".jpg",
+        ".mp3",
+        ".mp4",
+        ".otf",
+        ".pdf",
+        ".png",
+        ".ttf",
+        ".webp",
+        ".woff",
+        ".woff2",
+        ".zip",
+        ".gz",
+    }
+)
+GITHUB_READ_TOOL_IDS = tuple(
+    f"github_app.{name}"
+    for name in (
+        "get_commit",
+        "get_file_contents",
+        "get_label",
+        "get_latest_release",
+        "get_me",
+        "get_release_by_tag",
+        "get_tag",
+        "issue_read",
+        "list_branches",
+        "list_commits",
+        "list_pull_requests",
+        "list_releases",
+        "list_tags",
+        "pull_request_read",
+        "search_code",
+        "search_commits",
+        "search_issues",
+        "search_pull_requests",
+        "search_repositories",
+    )
+)
+GENERIC_FILE_TOOL_IDS = (
+    "file_system.read_file",
+    "file_system.write_file",
+    "file_system.edit",
+    "file_system.bash",
+)
 
 SECRET_PATTERNS = tuple(
     re.compile(pattern)
@@ -103,33 +156,64 @@ COMMAND_ANNOTATIONS = agents.ToolAnnotations(
     open_world_hint=False,
 )
 
-PERMISSION_POLICY = agents.PermissionPolicy(
-    default="ask",
-    rules=(
-        agents.PermissionRule(
-            tools=("file_system.read_file", "client.read_project_file", "agents.list_configs"),
-            decision="allow",
-        ),
-        agents.PermissionRule(tools=("agents.spawn",), decision="allow"),
-        agents.PermissionRule(
-            tools=(
-                "file_system.write_file",
-                "file_system.edit",
-                "file_system.bash",
-                "client.frontend_write",
-                "client.frontend_edit",
-                "client.frontend_bash",
-                "client.motion_write",
-                "client.motion_edit",
-                "client.motion_bash",
-                "client.qa_run",
-                "github_app.*",
-                "web_search.*",
+
+def build_permission_policy(
+    *,
+    include_skills: bool = True,
+    auto_scoped_writes: bool = True,
+) -> agents.PermissionPolicy:
+    automatic_tools = [
+        "client.read_project_file",
+        "client.director_read",
+        "agents.spawn",
+        "agents.list",
+        "agents.list_configs",
+        "agents.send_message",
+        "self.wait",
+        "self.sleep",
+    ]
+    if include_skills:
+        automatic_tools.append("skill.read")
+    scoped_decision = "allow" if auto_scoped_writes else "ask"
+    return agents.PermissionPolicy(
+        default="ask",
+        rules=(
+            agents.PermissionRule(tools=GENERIC_FILE_TOOL_IDS, decision="deny"),
+            agents.PermissionRule(tools=tuple(automatic_tools), decision="allow"),
+            agents.PermissionRule(
+                tools=("web_search.*", *GITHUB_READ_TOOL_IDS),
+                decision="allow",
             ),
-            decision="ask",
+            agents.PermissionRule(
+                tools=(
+                    "client.frontend_write",
+                    "client.frontend_edit",
+                    "client.motion_write",
+                    "client.motion_edit",
+                ),
+                decision=scoped_decision,
+            ),
+            agents.PermissionRule(
+                tools=("client.qa_run",),
+                decision=scoped_decision,
+                sensitive=('*"full_page": true*',),
+            ),
+            agents.PermissionRule(
+                tools=(
+                    "client.director_write",
+                    "client.director_edit",
+                    "client.director_bash",
+                    "client.frontend_bash",
+                    "client.motion_bash",
+                    "github_app.*",
+                ),
+                decision="ask",
+            ),
         ),
-    ),
-)
+    )
+
+
+PERMISSION_POLICY = build_permission_policy()
 
 
 def contains_secret(text: str) -> bool:
@@ -168,6 +252,19 @@ def validate_project_path(path: str, *, zone: str | None = None) -> str:
         if not relative.parts:
             raise agents.ToolError("Un fichier est requis, pas le dossier de zone.")
     return candidate.as_posix()
+
+
+def is_binary_path(path: str) -> bool:
+    return PurePosixPath(path).suffix.casefold() in BINARY_SUFFIXES
+
+
+def validate_text_path(path: str) -> str:
+    normalized = validate_project_path(path)
+    if is_binary_path(normalized):
+        raise agents.ToolError(
+            "Lecture d’image ou de fichier binaire refusée pour préserver le contexte ; utilisez le chemin et les métriques DOM."
+        )
+    return normalized
 
 
 def public_exposure_reason(command: str) -> str | None:
@@ -211,6 +308,16 @@ def validate_zone_command(command: str) -> list[str]:
     return parts
 
 
+def validate_director_command(command: str) -> str:
+    if not command or command != command.strip():
+        raise agents.ToolError("Commande vide ou espacée incorrectement.")
+    ensure_no_secret(command)
+    reason = public_exposure_reason(command)
+    if reason:
+        raise agents.ToolError(reason)
+    return command
+
+
 def validate_qa_url(url: str) -> None:
     try:
         parts = urlsplit(url)
@@ -245,13 +352,13 @@ def safe_output(text: str, *, limit: int = 8_000) -> str:
 
 
 async def read_text(ctx: agents.ToolCallbackContext, path: str) -> tuple[str, str]:
-    normalized = validate_project_path(path)
+    normalized = validate_text_path(path)
     try:
-        data = await ctx.sandbox.read_file(normalized, max_bytes=MAX_READ_BYTES)
+        data = await ctx.sandbox.read_file(normalized, max_bytes=MAX_SOURCE_BYTES)
     except (FileNotFoundError, ValueError, RuntimeError) as error:
         raise agents.ToolError(f"Lecture impossible : {error}") from error
-    if len(data) > MAX_READ_BYTES:
-        raise agents.ToolError(f"Fichier trop volumineux : maximum {MAX_READ_BYTES} octets.")
+    if len(data) > MAX_SOURCE_BYTES:
+        raise agents.ToolError(f"Fichier trop volumineux : maximum {MAX_SOURCE_BYTES} octets.")
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError as error:
@@ -260,9 +367,42 @@ async def read_text(ctx: agents.ToolCallbackContext, path: str) -> tuple[str, st
     return normalized, text
 
 
+def read_window(
+    normalized: str,
+    text: str,
+    offset: int,
+    limit: int,
+) -> dict[str, str | int | bool]:
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise agents.ToolError("Offset de lecture invalide.")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_READ_CHARS:
+        raise agents.ToolError(f"Limit de lecture invalide : maximum {MAX_READ_CHARS} caractères.")
+    if offset > len(text):
+        raise agents.ToolError("Offset situé après la fin du fichier.")
+    content = text[offset : offset + limit]
+    truncated = offset + len(content) < len(text)
+    return {
+        "path": normalized,
+        "content": content,
+        "offset": offset,
+        "next_offset": offset + len(content) if truncated else -1,
+        "truncated": truncated,
+    }
+
+
+async def read_text_window(
+    ctx: agents.ToolCallbackContext,
+    path: str,
+    offset: int,
+    limit: int,
+) -> dict[str, str | int | bool]:
+    normalized, text = await read_text(ctx, path)
+    return read_window(normalized, text, offset, limit)
+
+
 async def write_zone(
     ctx: agents.ToolCallbackContext,
-    zone: str,
+    zone: str | None,
     path: str,
     content: str,
 ) -> dict[str, str | bool]:
@@ -276,7 +416,7 @@ async def write_zone(
         (
             "python -c",
             shlex.quote(WRITE_PROGRAM),
-            shlex.quote(zone),
+            shlex.quote(zone or "."),
             shlex.quote(normalized),
             shlex.quote(encoded),
         )
@@ -293,7 +433,7 @@ async def write_zone(
 
 async def edit_zone(
     ctx: agents.ToolCallbackContext,
-    zone: str,
+    zone: str | None,
     path: str,
     old_string: str,
     new_string: str,
@@ -336,11 +476,67 @@ async def run_zone_command(
     }
 
 
+async def run_director_command(
+    ctx: agents.ToolCallbackContext,
+    command: str,
+) -> dict[str, str | int]:
+    validate_director_command(command)
+    result = await ctx.sandbox.execute(
+        command,
+        timeout_seconds=300,
+        env={"PYTHONDONTWRITEBYTECODE": "1"},
+    )
+    return {
+        "exit_code": result.exit_code,
+        "stdout": safe_output(result.stdout),
+        "stderr": safe_output(result.stderr),
+    }
+
+
 @agents.tool(name="read_project_file", annotations=READ_ANNOTATIONS)
-async def read_project_file(ctx: agents.ToolCallbackContext, /, path: str) -> dict[str, str]:
-    """Lit un fichier texte du projet sans modifier le sandbox et refuse les secrets probables."""
-    normalized, text = await read_text(ctx, path)
-    return {"path": normalized, "content": text}
+async def read_project_file(
+    ctx: agents.ToolCallbackContext,
+    /,
+    path: str,
+    offset: int = 0,
+    limit: int = DEFAULT_READ_CHARS,
+) -> dict[str, str | int | bool]:
+    """Lit une fenêtre bornée d’un fichier texte, sans image ni secret probable."""
+    return await read_text_window(ctx, path, offset, limit)
+
+
+@agents.tool(name="director_read", annotations=READ_ANNOTATIONS)
+async def director_read(
+    ctx: agents.ToolCallbackContext,
+    /,
+    path: str,
+    offset: int = 0,
+    limit: int = DEFAULT_READ_CHARS,
+) -> dict[str, str | int | bool]:
+    """Lit une fenêtre bornée d’un fichier texte pour le coordinateur."""
+    return await read_text_window(ctx, path, offset, limit)
+
+
+@agents.tool(name="director_write", annotations=WRITE_ANNOTATIONS)
+async def director_write(
+    ctx: agents.ToolCallbackContext, /, path: str, content: str
+) -> dict[str, str | bool]:
+    """Écrit un fichier texte dans le projet après approbation du coordinateur."""
+    return await write_zone(ctx, None, path, content)
+
+
+@agents.tool(name="director_edit", annotations=WRITE_ANNOTATIONS)
+async def director_edit(
+    ctx: agents.ToolCallbackContext, /, path: str, old_string: str, new_string: str
+) -> dict[str, str | bool]:
+    """Modifie un fichier texte du projet après approbation du coordinateur."""
+    return await edit_zone(ctx, None, path, old_string, new_string)
+
+
+@agents.tool(name="director_bash", annotations=COMMAND_ANNOTATIONS)
+async def director_bash(ctx: agents.ToolCallbackContext, /, command: str) -> dict[str, str | int]:
+    """Exécute une commande du coordinateur après approbation, avec sortie bornée."""
+    return await run_director_command(ctx, command)
 
 
 @agents.tool(name="frontend_write", annotations=WRITE_ANNOTATIONS)
@@ -429,7 +625,17 @@ class SafetyGuardrail(agents.Hook):
             config_name = call.arguments.get("config_name")
             if config_name not in SUBAGENT_NAMES:
                 return agents.skip("Délégation refusée : seuls les six spécialistes déclarés sont autorisés.")
-        if call.tool_id == "file_system.bash":
+        if call.tool_id in {"file_system.read_file", "client.read_project_file", "client.director_read"}:
+            if is_binary_path(str(call.arguments.get("path", ""))):
+                return agents.skip(
+                    "Image ou binaire refusé dans le contexte ; utilisez le chemin du fichier et les métriques DOM."
+                )
+        if call.tool_id in {
+            "file_system.bash",
+            "client.director_bash",
+            "client.frontend_bash",
+            "client.motion_bash",
+        }:
             reason = public_exposure_reason(str(call.arguments.get("command", "")))
             if reason:
                 return agents.skip(reason)

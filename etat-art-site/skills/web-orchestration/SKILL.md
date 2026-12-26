@@ -33,7 +33,7 @@ La source initiale utilisait des branches `etat-art-site/<branche-origine>`, des
 - traiter les fichiers par lots raisonnables et vérifier l’état distant avant toute opération répétée ;
 - mettre à jour la PR existante avec sources, écarts, changements et preuves avant/après.
 
-La politique SDK met par défaut chaque appel en `ask`. Aucun push, pull request, déploiement ou publication n’est auto-approuvé.
+La politique SDK applique une autonomie contrôlée : lectures bornées, recherche, lectures GitHub autorisées, skills, délégation et écritures dans les zones de travail sont automatiques. Les commandes shell, intégrations dans le site source, `full_page`, écritures GitHub et opérations inconnues demandent un accord. Les outils génériques `file_system` sont refusés. Aucun push, pull request, déploiement ou publication n’est auto-approuvé.
 
 ## Sécurité commune
 

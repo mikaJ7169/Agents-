@@ -22,13 +22,19 @@ from web_studio_tools import (
     QA_ZONE,
     SUBAGENT_NAMES,
     SafetyGuardrail,
+    build_permission_policy,
     contains_secret,
+    director_bash,
+    director_edit,
+    director_read,
+    director_write,
     frontend_edit,
     frontend_write,
     motion_write,
     public_exposure_reason,
     qa_run,
     read_project_file,
+    run_director_command,
     run_zone_command,
     validate_project_path,
     validate_qa_url,
@@ -50,11 +56,11 @@ def tool_names(child: object) -> set[str]:
     return {getattr(tool, "name", getattr(tool, "__name__", str(tool))) for tool in child.tools}
 
 
-def permission_decision(tool_id: str) -> str:
-    for rule in PERMISSION_POLICY.rules:
+def permission_decision(tool_id: str, policy: object = PERMISSION_POLICY) -> str:
+    for rule in policy.rules:
         if any(fnmatch.fnmatchcase(tool_id, pattern) for pattern in rule.tools):
             return rule.decision
-    return PERMISSION_POLICY.default
+    return policy.default
 
 
 class LocalSandbox:
@@ -116,12 +122,22 @@ class ConfigurationTests(unittest.TestCase):
             with self.subTest(child=child.name):
                 self.assertIn(child.connectors, ((), []))
                 self.assertEqual(child.mcps, {})
-                self.assertEqual(child.sandbox_access, "none")
+                self.assertEqual(child.sandbox_access, "files")
                 self.assertIsNone(child.model)
                 self.assertIn(child.subagents, ((), []))
                 self.assertFalse(child.builtins.subagents)
                 self.assertFalse(child.builtins.programmatic_tool_calling)
-                self.assertEqual(child.instructions, web_studio.load_prompt(child.name))
+                self.assertEqual(child.auto_compact_threshold, web_studio.CHILD_AUTO_COMPACT_THRESHOLD)
+                self.assertEqual(
+                    child.instructions,
+                    web_studio.load_prompt(child.name) + web_studio.SHARED_CONTEXT_INSTRUCTIONS,
+                )
+        self.assertEqual(web_studio.agent.max_iterations, web_studio.ROOT_MAX_ITERATIONS)
+        self.assertEqual(web_studio.agent.auto_compact_threshold, web_studio.ROOT_AUTO_COMPACT_THRESHOLD)
+        self.assertEqual(
+            {tool.name for tool in web_studio.coordinator_tools()},
+            {"director_read", "director_write", "director_edit", "director_bash"},
+        )
 
     def test_tool_routing_and_disjoint_zones(self) -> None:
         for child in web_studio.agent.subagents:
@@ -162,20 +178,39 @@ class ConfigurationTests(unittest.TestCase):
         for child in web_studio.agent.subagents:
             self.assertEqual(len(child.skills), 1)
 
-    def test_publication_and_modification_require_approval(self) -> None:
-        for tool_id in ("file_system.read_file", "client.read_project_file", "agents.spawn"):
-            self.assertEqual(permission_decision(tool_id), "allow")
-        sensitive_tools = (
+    def test_controlled_autonomy_permissions(self) -> None:
+        automatic_tools = (
+            "client.read_project_file",
+            "client.director_read",
+            "agents.spawn",
+            "agents.send_message",
+            "web_search.search",
+            "github_app.get_file_contents",
+            "github_app.list_branches",
+            "client.frontend_write",
+            "client.frontend_edit",
+            "client.motion_write",
+            "client.motion_edit",
+            "client.qa_run",
+        )
+        for tool_id in automatic_tools:
+            with self.subTest(automatic=tool_id):
+                self.assertEqual(permission_decision(tool_id), "allow")
+        denied_tools = (
+            "file_system.read_file",
             "file_system.write_file",
             "file_system.edit",
             "file_system.bash",
-            "client.frontend_write",
-            "client.frontend_edit",
+        )
+        for tool_id in denied_tools:
+            with self.subTest(denied=tool_id):
+                self.assertEqual(permission_decision(tool_id), "deny")
+        approval_tools = (
+            "client.director_write",
+            "client.director_edit",
+            "client.director_bash",
             "client.frontend_bash",
-            "client.motion_write",
-            "client.motion_edit",
             "client.motion_bash",
-            "client.qa_run",
             "github_app.create_branch",
             "github_app.create_or_update_file",
             "github_app.push_files",
@@ -183,10 +218,18 @@ class ConfigurationTests(unittest.TestCase):
             "github_app.update_pull_request",
             "github_app.merge_pull_request",
             "github_app.delete_file",
+            "client.unknown_action",
         )
-        for tool_id in sensitive_tools:
-            with self.subTest(tool=tool_id):
+        for tool_id in approval_tools:
+            with self.subTest(approval=tool_id):
                 self.assertEqual(permission_decision(tool_id), "ask")
+        restrictive = build_permission_policy(include_skills=False, auto_scoped_writes=False)
+        self.assertEqual(permission_decision("client.frontend_write", restrictive), "ask")
+        self.assertEqual(permission_decision("client.read_project_file", restrictive), "allow")
+        qa_rule = next(rule for rule in PERMISSION_POLICY.rules if rule.tools == ("client.qa_run",))
+        self.assertIn('"full_page": true', qa_rule.sensitive[0])
+        self.assertTrue(qa_rule.sensitive[0].startswith("*"))
+        self.assertTrue(qa_rule.sensitive[0].endswith("*"))
         self.assertEqual(PERMISSION_POLICY.default, "ask")
 
     def test_centralized_art_and_capture_rules(self) -> None:
@@ -309,6 +352,12 @@ class SecurityTests(unittest.TestCase):
                 call("file_system.bash", {"command": "python -m http.server 8000 --bind 127.0.0.1"}),
             )
         )
+        self.assertIsNotNone(
+            guardrail.pre_tool_call(None, call("client.director_read", {"path": "capture.jpg"}))
+        )
+        self.assertIsNone(
+            guardrail.pre_tool_call(None, call("client.director_read", {"path": "report.json"}))
+        )
 
 
 class FileToolTests(unittest.TestCase):
@@ -353,6 +402,41 @@ class FileToolTests(unittest.TestCase):
             (root / "binary.dat").write_bytes(b"\xff\xfe\x00")
             with self.assertRaises(agents.ToolError):
                 asyncio.run(read_project_file.__wrapped__(context, "binary.dat"))
+            (root / "capture.jpg").write_text("texte déguisé", encoding="utf-8")
+            with self.assertRaises(agents.ToolError):
+                asyncio.run(read_project_file.__wrapped__(context, "capture.jpg"))
+
+    def test_read_windows_are_bounded(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            context = FakeContext(root)
+            (root / "long.txt").write_text("0123456789" * 20, encoding="utf-8")
+            first = asyncio.run(read_project_file.__wrapped__(context, "long.txt", 0, 25))
+            second = asyncio.run(read_project_file.__wrapped__(context, "long.txt", 25, 25))
+            self.assertEqual(first["content"], "0123456789" * 2 + "01234")
+            self.assertTrue(first["truncated"])
+            self.assertEqual(first["next_offset"], 25)
+            self.assertEqual(second["content"], "5678901234" * 2 + "56789")
+            self.assertEqual(second["offset"], 25)
+            with self.assertRaises(agents.ToolError):
+                asyncio.run(read_project_file.__wrapped__(context, "long.txt", 0, 40_000))
+
+    def test_director_tools_are_bounded_and_checked(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            context = FakeContext(Path(directory))
+            written = asyncio.run(director_write.__wrapped__(context, "index.html", "<h1>Intégration</h1>"))
+            self.assertTrue(written["changed"])
+            edited = asyncio.run(director_edit.__wrapped__(context, "index.html", "Intégration", "Validée"))
+            self.assertTrue(edited["changed"])
+            read = asyncio.run(director_read.__wrapped__(context, "index.html", 0, 100))
+            self.assertIn("Validée", read["content"])
+            command = asyncio.run(run_director_command(context, "pwd"))
+            self.assertEqual(command["exit_code"], 0)
+            count = len(context.sandbox.commands)
+            with self.assertRaises(agents.ToolError):
+                asyncio.run(run_director_command(context, "ngrok http 8000"))
+            self.assertEqual(len(context.sandbox.commands), count)
+            self.assertEqual(director_bash.name, "director_bash")
 
     def test_zone_command_executes_only_after_validation(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -389,6 +473,7 @@ class ScriptedDelegationTests(unittest.IsolatedAsyncioTestCase):
             environment=agents.NoSandbox(),
             connectors=[],
             include_skills=False,
+            subagent_sandbox_access="none",
         )
         scripted = agents.testing.ScriptedModel(
             [
@@ -423,6 +508,7 @@ class ScriptedDelegationTests(unittest.IsolatedAsyncioTestCase):
             environment=agents.NoSandbox(),
             connectors=[],
             include_skills=False,
+            subagent_sandbox_access="none",
         )
         scripted = agents.testing.ScriptedModel(
             [

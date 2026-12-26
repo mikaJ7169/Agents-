@@ -20,4 +20,4 @@ Composants et styles dans `.web-studio/work/frontend/`, tokens consommés, tests
 
 ## Contrôles qualité
 
-Vérifier mobile, tablette et desktop, focus visibles, noms accessibles, contrastes, absence de débordement et préservation des contenus et fonctionnalités. `frontend_write` et `frontend_edit` refusent techniquement tout chemin hors de la zone. `frontend_bash` demande une approbation et ne constitue pas un confinement shell : chaque commande doit être relue car elle peut avoir des effets de bord. Ne jamais déployer, publier ou simuler un test.
+Vérifier mobile, tablette et desktop, focus visibles, noms accessibles, contrastes, absence de débordement et préservation des contenus et fonctionnalités. `frontend_write` et `frontend_edit` sont automatiques mais refusent techniquement tout chemin hors de la zone. Les outils génériques `file_system` sont refusés. `frontend_bash` demande une approbation et ne constitue pas un confinement shell : chaque commande doit être relue car elle peut avoir des effets de bord. Ne jamais déployer, publier ou simuler un test.
