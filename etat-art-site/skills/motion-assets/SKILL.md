@@ -20,4 +20,4 @@ Assets optimisés dans `.web-studio/work/motion/`, manifeste des formats et poid
 
 ## Contrôles qualité
 
-Vérifier cohérence visuelle, poids, dimensions, textes alternatifs, absence d’animations décoratives excessives et de régression frontend. `motion_write` et `motion_edit` refusent tout chemin hors de la zone. `motion_bash` demande une approbation et n’est pas un confinement shell : relire chaque commande et ses effets possibles. Signaler tout outil indisponible et ne simuler aucune génération, optimisation ou capture.
+Vérifier cohérence visuelle, poids, dimensions, textes alternatifs, absence d’animations décoratives excessives et de régression frontend. `motion_write` et `motion_edit` sont automatiques mais refusent tout chemin hors de la zone. Les outils génériques `file_system` sont refusés. `motion_bash` demande une approbation et n’est pas un confinement shell : relire chaque commande et ses effets possibles. Signaler tout outil indisponible et ne simuler aucune génération, optimisation ou capture.

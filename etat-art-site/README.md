@@ -8,7 +8,7 @@ Aucun App, workflow, schedule, trigger, secret ou plugin expérimental n’est a
 
 | Agent | Responsabilité | Outils métier |
 | --- | --- | --- |
-| `web-director` (`etat-art-site`) | Recherche sourcée, briefs, arbitrage, intégration, rapport final et livraison approuvée | Sandbox complet, `github_app`, Web Search |
+| `web-director` (`etat-art-site`) | Recherche sourcée, briefs, arbitrage, intégration, rapport final et livraison approuvée | `director_read`, `director_write`, `director_edit`, `director_bash`, `github_app`, Web Search |
 | `ux-strategist` | Audience, arborescence, parcours, wireframes et critères UX | `read_project_file`, skill `ux-strategy` |
 | `art-director` | Exactement trois concepts puis design tokens après choix humain | `read_project_file`, skill `art-direction` |
 | `content-seo` | Textes réels, microcopy, alternatives et métadonnées | `read_project_file`, skill `content-seo` |
@@ -16,7 +16,7 @@ Aucun App, workflow, schedule, trigger, secret ou plugin expérimental n’est a
 | `motion-assets` | Assets optimisés, micro-interactions et reduced motion | Lecture, `motion_write`, `motion_edit`, `motion_bash`, skill `motion-assets` |
 | `qa-reviewer` | Captures, métriques DOM, accessibilité et verdict probant | Lecture, `qa_run`, skill `visual-qa` |
 
-Les sous-agents héritent du modèle de session. Ils ont explicitement `connectors=[]`, `mcps={}`, `sandbox_access="none"`, aucun sous-agent propre et aucun appel d’outil programmatique. Le coordinateur ne peut déléguer qu’à ces six noms : un garde-fou refuse les sous-agents génériques.
+Les sous-agents héritent du modèle de session. Ils ont explicitement `connectors=[]`, `mcps={}`, `sandbox_access="files"`, aucun sous-agent propre et aucun appel d’outil programmatique. Ce niveau rend le sandbox exécutable accessible à leurs outils métier dans le déploiement géré. Les outils génériques `file_system` sont refusés par la politique pour le coordinateur comme pour les sous-agents : seules les lectures bornées et les outils métier contrôlés sont utilisables. Le coordinateur ne peut déléguer qu’à ces six noms : un garde-fou refuse les sous-agents génériques.
 
 ## Déroulement obligatoire
 
@@ -39,7 +39,13 @@ Les sous-agents héritent du modèle de session. Ils ont explicitement `connecto
 
 Les écritures sont atomiques et idempotentes. Les chemins parents, les fichiers Git, les fichiers de secrets probables et les contenus contenant un secret probable sont refusés.
 
-La politique racine est `ask` par défaut. Seules la lecture de fichier, la lecture de configuration et le démarrage des six spécialistes sont auto-autorisés. Les écritures, commandes shell, appels GitHub et recherches web demandent une approbation. Aucun push, pull request, merge, déploiement ou publication n’est auto-approuvé.
+La politique applique une **autonomie contrôlée** avec `ask` par défaut pour toute action non classée :
+
+- **Automatiques** : lectures texte bornées, recherche et ouverture web, lectures GitHub explicitement listées, skills, délégation, messages et attente des spécialistes, `frontend_write`, `frontend_edit`, `motion_write`, `motion_edit` et `qa_run` viewport.
+- **Accord requis** : `director_write`, `director_edit`, `director_bash`, `frontend_bash`, `motion_bash`, `qa_run` avec `full_page=true`, écritures GitHub et toute action inconnue.
+- **Refusés** : outils génériques `file_system.read_file`, `write_file`, `edit` et `bash` pour tous les agents. Le coordinateur utilise ses outils `director_*` à la place.
+
+Aucun push, pull request, merge, déploiement ou publication n’est auto-approuvé. Le choix parmi les trois directions artistiques reste également humain.
 
 `frontend_bash` et `motion_bash` acceptent seulement une liste courte de commandes de lecture, test et build. **Une commande shell n’est pas confinée techniquement à sa zone** : elle peut avoir des effets de bord via les scripts du projet. Son approbation humaine et sa relecture sont donc obligatoires. Les outils d’écriture directs, eux, refusent techniquement tout chemin hors de leur zone.
 
@@ -57,6 +63,20 @@ Le script fixe applique :
 - console, métadonnées, performances, débordements, chevauchements, contrastes simples, clavier et arbre d’accessibilité lorsque disponibles.
 
 Si Playwright ou Chromium manque, `qa_run` retourne `not_executed` avec la raison. L’analyse visuelle des images n’est pas fournie par un outil expérimental : si elle est indisponible, le rapport doit le déclarer au lieu de prétendre avoir inspecté les captures.
+
+## Contexte et limites de session
+
+Une session réelle a échoué avec `session_continuation_too_large` : 2 709 437 octets pour une limite de 2 031 616 octets, avec sept images au moment de la compaction. La révision applique les limites suivantes :
+
+- lectures texte par fenêtres de 12 000 caractères par défaut, 32 000 maximum, avec `offset` et `next_offset` ;
+- fichiers sources limités à 1 Mo et écrits à 50 Ko par outil ;
+- sorties de commandes limitées à 8 000 caractères ;
+- images et fichiers binaires refusés dans la conversation, y compris par les garde-fous ; seuls leurs chemins et les métriques DOM sont transmis ;
+- compaction à 60 000 tokens pour le coordinateur et 50 000 pour chaque sous-agent ;
+- 120 itérations maximum pour le coordinateur et 24 à 48 selon le spécialiste ;
+- briefs de 1500 mots et résultats de spécialistes de 1000 mots maximum.
+
+Ces mesures réduisent le risque de saturation mais ne suppriment pas toutes les limites de plateforme. Après `session_failed`, `session_continuation_too_large` ou un avertissement de compaction, il faut **arrêter le tour et ouvrir une nouvelle session** plutôt que répéter les appels dans l’historique saturé.
 
 ## Vérifications locales
 
@@ -88,8 +108,8 @@ Ensuite :
 2. Démarrer une nouvelle session avec cet agent géré.
 3. Donner le brief, le dépôt `owner/repo`, la branche, le chemin du site et le périmètre de refonte autorisé.
 4. Demander d’abord la recherche sourcée, les rapports UX/contenu et les trois directions, sans modification de fichier.
-5. Choisir une direction dans la conversation, puis autoriser séparément les écritures et commandes présentées.
-6. Examiner les approvals, les fichiers produits, le rapport QA et les tests non exécutés avant toute livraison.
+5. Choisir une direction dans la conversation. Les écritures dans les zones de travail sont ensuite automatiques ; autoriser seulement les intégrations dans le site source, les commandes shell, le `full_page` et les opérations GitHub présentées.
+6. Examiner les approbations, les fichiers produits, le rapport QA et les tests non exécutés avant toute livraison.
 
 Exemple de premier message :
 
