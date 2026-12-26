@@ -1,0 +1,2 @@
+default_agent = "web-director"
+default_approval_policy = "ask"

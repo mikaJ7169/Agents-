@@ -431,7 +431,7 @@ def validate_templates_and_documentation(errors: list[str]) -> None:
         WEB_STUDIO_DIR / "creative-direction.template.md": ["Concept retenu", "Design tokens", "Règles typographiques et spatiales", "Direction des images et animations", "Éléments interdits", "Registre des sources", "Checklist anti « look IA »"],
         WEB_STUDIO_DIR / "qa-report.template.md": ["Environnement et outils utilisés", "Captures et commandes exécutées", "Métriques DOM", "Défauts avec sévérité et preuves", "Limites de contexte", "Tests non exécutés et raisons", "Verdict"],
         WEB_STUDIO_DIR / "final-report.template.md": ["Sources", "Écarts", "Changements", "Preuves avant/après"],
-        ROOT / "WEB_STUDIO.md": ["Architecture", "Dépendances", "Permissions", "navigateur", "nouvelle session", "vibe --agent web-director --approval-policy ask", "vibe --agent web-director", "search_replace"],
+        ROOT / "WEB_STUDIO.md": ["Architecture", "Dépendances", "Permissions", "navigateur", "nouvelle session", "vibe --agent web-director --approval-policy ask", "vibe --agent web-director", "search_replace", "default_agent", "default_approval_policy"],
     }
     for path, markers in requirements.items():
         if not path.is_file():
@@ -449,6 +449,25 @@ def validate_templates_and_documentation(errors: list[str]) -> None:
     orchestration = normalized(read_text(orchestration_path, errors)) if orchestration_path.is_file() else ""
     if "désactivée par défaut" not in orchestration or "approbation humaine explicite" not in orchestration:
         errors.append("web-orchestration : logique GitHub désactivée et approbation explicite requises")
+
+
+def validate_project_config(errors: list[str]) -> None:
+    path = VIBE_DIR / "config.toml"
+    if not path.is_file():
+        errors.append("Configuration de démarrage absente : .vibe/config.toml")
+        return
+    try:
+        with path.open("rb") as handle:
+            data = tomllib.load(handle)
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        errors.append(f"TOML invalide dans {path.relative_to(ROOT)} : {exc}")
+        return
+    expected = {
+        "default_agent": "web-director",
+        "default_approval_policy": "ask",
+    }
+    if data != expected:
+        errors.append(f".vibe/config.toml : contenu attendu {expected}, reçu {data}")
 
 
 def validate_secrets_and_main(errors: list[str]) -> None:
@@ -484,6 +503,7 @@ def main() -> int:
     validate_matrix(errors)
     validate_centralization(errors)
     validate_templates_and_documentation(errors)
+    validate_project_config(errors)
     validate_secrets_and_main(errors)
     if errors:
         print(f"VALIDATION ÉCHOUÉE : {len(errors)} erreur(s)")
@@ -493,6 +513,7 @@ def main() -> int:
     print("VALIDATION OK")
     print("7 agents : 1 agent principal et 6 sous-agents")
     print("7 prompts et 7 skills avec frontmatter correspondant")
+    print("Démarrage projet : web-director avec approbation ask")
     print(f"Matrice : {len(EXPECTED_RESPONSIBLES)} compétences avec responsable unique")
     print("Permissions natives, absence de connecteurs sous-agents et publication automatique désactivée")
     print("Règles anti « look IA » et contraintes de captures centralisées")

@@ -1,12 +1,14 @@
 # Web Studio natif Vibe Code
 
-Cette configuration ajoute une équipe de sept agents native à Vibe Code pour créer des sites web professionnels. Elle n’utilise pas le SDK Python Studio Agents, ne crée aucun plugin expérimental et ne modifie ni la configuration utilisateur globale, ni les modèles, ni les fournisseurs, ni les politiques d’approbation existantes.
+Cette configuration ajoute une équipe de sept agents native à Vibe Code pour créer des sites web professionnels. Elle n’utilise pas le SDK Python Studio Agents et ne crée aucun plugin expérimental. Le fichier projet `.vibe/config.toml` sélectionne `web-director` et la politique `ask` uniquement pour ce projet ; aucune configuration utilisateur globale, aucun modèle et aucun fournisseur n’est modifié.
 
 ## Compatibilité vérifiée avec Vibe Code 2.9.4
 
 Les clés ont été vérifiées dans le code installé de Vibe Code 2.9.4 : `agent_type`, `display_name`, `description`, `system_prompt_id`, `enabled_skills`, `enabled_tools` et `[tools.<outil>].permission` sont supportés. Les profils projet sont découverts dans `.vibe/agents`, les prompts dans `.vibe/prompts` et les skills dans `.vibe/skills` lorsque le dossier est approuvé.
 
-L’outil de modification natif de cette version est `search_replace`, et non `edit`. Il remplace donc `edit` dans les profils et reçoit `permission = "ask"` partout où une modification est autorisée. Aucun `active_model` n’est défini : les sous-agents héritent du modèle de session. Aucune clé de connecteur, de fournisseur ou de modèle n’est ajoutée.
+L’outil de modification natif de cette version est `search_replace`, et non `edit`. Il remplace donc `edit` dans les profils et reçoit `permission = "ask"` partout où une modification est autorisée. Les versions récentes de Vibe migrent automatiquement l’ancien nom `search_replace` vers `edit`. Aucun `active_model` n’est défini : les sous-agents héritent du modèle de session. Aucune clé de connecteur, de fournisseur ou de modèle n’est ajoutée.
+
+Pour les interfaces qui ne proposent pas de sélecteur d’agent, `.vibe/config.toml` contient `default_agent = "web-director"` et `default_approval_policy = "ask"`. Une nouvelle session du projet doit ainsi démarrer directement avec le coordinateur et demander les approbations requises.
 
 ## Architecture des sept agents
 
@@ -53,9 +55,9 @@ Aucun sous-agent ne reçoit d’outil MCP, de connecteur, de plugin, de recherch
 
 ## Dossier projet approuvé et nouvelle session
 
-Exécuter Vibe depuis la racine du projet contenant `.vibe` et approuver ce dossier dans la boîte de dialogue de confiance. Sans approbation du dossier, Vibe ne charge pas ses agents, prompts ou skills projet. L’option `--trust` ne vaut que pour l’invocation courante et ne modifie pas la base globale des dossiers approuvés.
+Exécuter Vibe depuis la racine du projet contenant `.vibe` et approuver ce dossier dans la boîte de dialogue de confiance. Sans approbation du dossier, Vibe ne charge pas ses agents, prompts ou skills projet et affiche notamment `<no prompt dirs>`. Cette approbation locale est obligatoire et ne peut pas être incluse dans un téléchargement GitHub. L’option `--trust` ne vaut que pour l’invocation courante et ne modifie pas la base globale des dossiers approuvés.
 
-Les fichiers créés ne sont pas nécessairement chargés dans une session déjà ouverte. Ouvrir une nouvelle session depuis la racine approuvée, puis sélectionner `web-director`. Les six profils `subagent` sont invoqués par l’outil `task` du parent et ne sont pas sélectionnables directement avec `--agent`. La délégation réelle reste à tester dans cette nouvelle session.
+Les fichiers créés ne sont pas nécessairement chargés dans une session déjà ouverte. Ouvrir une nouvelle session depuis la racine approuvée. Grâce à `.vibe/config.toml`, les interfaces compatibles sélectionnent automatiquement `web-director` ; sinon, le sélectionner dans le sélecteur d’agents. Les six profils `subagent` sont invoqués par l’outil `task` du parent et ne sont pas sélectionnables directement avec `--agent`. La délégation réelle reste à tester dans cette nouvelle session.
 
 ## Commandes de lancement
 
@@ -101,18 +103,19 @@ python -m py_compile scripts/validate_web_studio.py
 python scripts/validate_web_studio.py
 ```
 
-Il contrôle les sept profils, les champs et outils, les permissions, les prompts, les skills et leur frontmatter, les secrets, l’absence de `main.toml`, les 34 responsabilités, les connecteurs interdits, la publication automatique et la centralisation des règles. Un chargement des TOML avec les classes internes de Vibe peut compléter ce contrôle, sans constituer une commande officielle ni un test de délégation.
+Il contrôle les sept profils, les champs et outils, les permissions, les prompts, les skills et leur frontmatter, le fichier de démarrage `.vibe/config.toml`, les secrets, l’absence de `main.toml`, les 34 responsabilités, les connecteurs interdits, la publication automatique et la centralisation des règles. Un chargement des TOML avec les classes internes de Vibe peut compléter ce contrôle, sans constituer une commande officielle ni un test de délégation.
 
 Résultats réels obtenus dans l’environnement de création :
 
 - `python -m py_compile scripts/validate_web_studio.py` : réussi.
-- `python scripts/validate_web_studio.py` : `VALIDATION OK` pour les 7 profils, les 7 prompts, les 7 skills et les 34 compétences.
-- Chargement avec les classes internes de Vibe Code 2.9.4, dans un `VIBE_HOME` temporaire et avec approbation du projet limitée à la session de test : agent principal, six sous-agents projet et sept skills découverts ; prompts résolus et modèle de session hérité.
+- `python scripts/validate_web_studio.py` : `VALIDATION OK` pour les 7 profils, les 7 prompts, les 7 skills, les 34 compétences et le démarrage `web-director` avec `ask`.
+- Chargement avec les classes internes de Vibe Code 2.9.4 et `.vibe/config.toml`, dans un `VIBE_HOME` temporaire et avec approbation du projet limitée à la session de test : agent principal, six sous-agents projet et sept skills découverts ; prompts résolus et modèle de session hérité.
 - Aucun appel modèle, aucune délégation `task` et aucune QA navigateur n’ont été exécutés pendant ces contrôles.
 - La vérification syntaxique de la commande avec `--approval-policy ask` échoue bien avec `unrecognized arguments` sur Vibe Code 2.9.4 ; utiliser la commande compatible documentée ci-dessus.
 
 ## Fichiers créés
 
+- `.vibe/config.toml` : démarrage automatique de `web-director` avec la politique `ask` pour le projet.
 - `.vibe/agents/` : `web-director.toml`, `ux-strategist.toml`, `art-director.toml`, `content-seo.toml`, `frontend-engineer.toml`, `motion-assets.toml`, `qa-reviewer.toml`.
 - `.vibe/prompts/` : les sept fichiers Markdown portant les mêmes identifiants.
 - `.vibe/skills/` : `web-orchestration/SKILL.md`, `ux-strategy/SKILL.md`, `art-direction/SKILL.md`, `content-seo/SKILL.md`, `frontend-production/SKILL.md`, `motion-assets/SKILL.md`, `visual-qa/SKILL.md`.
