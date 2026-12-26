@@ -1,7 +1,7 @@
 [project]
 name = "etat-art-site"
 version = "0.1.0"
-description = "Agent that studies reference websites and redesigns a GitHub-hosted site with proven UX methods"
+description = "Web Director with six least-privilege Agents SDK subagents for sourced, approved and verified website production"
 readme = "README.md"
 authors = [
     { name = "Vibe Agent", email = "vibe@mistral.ai" }

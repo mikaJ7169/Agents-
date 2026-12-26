@@ -1,4 +1,12 @@
-# Web Studio natif Vibe Code
+# Web Studio — configuration native et pilote SDK
+
+## Pilote SDK Agents pour le navigateur
+
+Le pilote approuvé dans [`etat-art-site/`](etat-art-site/) transforme le déploiement géré existant `etat-art-site` en **Web Director** avec six sous-agents Agents SDK. Il conserve le nom technique du déploiement, limite les connecteurs au coordinateur et documente la procédure navigateur, les approbations et les tests dans [son README](etat-art-site/README.md). L’agent indépendant `verification-site` reste inchangé.
+
+La configuration native `.vibe` ci-dessous est préservée pour les environnements Vibe compatibles. Elle ne doit pas être confondue avec le pilote SDK : dans la session Vibe Code Web inspectée, l’outil native `task` n’était pas exposé.
+
+## Configuration native Vibe Code
 
 Cette configuration ajoute une équipe de sept agents native à Vibe Code pour créer des sites web professionnels. Elle n’utilise pas le SDK Python Studio Agents et ne crée aucun plugin expérimental. Le fichier projet `.vibe/config.toml` sélectionne `web-director` et la politique `ask` uniquement pour ce projet ; aucune configuration utilisateur globale, aucun modèle et aucun fournisseur n’est modifié.
 
@@ -22,7 +30,7 @@ Pour les interfaces qui ne proposent pas de sélecteur d’agent, `.vibe/config.
 | `motion-assets` | Sous-agent | Assets optimisés, micro-interactions, performance perçue et reduced motion | `motion-assets` |
 | `qa-reviewer` | Sous-agent | Captures, métriques DOM, accessibilité, défauts prouvés et verdict QA | `visual-qa` |
 
-La matrice `.vibe/web-studio/COMPETENCY_MATRIX.md` détaille les 34 compétences extraites de `etat-art-site/README.md` et `etat-art-site/main.py`. Chaque compétence a un seul responsable. Les autres agents peuvent contribuer sans recevoir la même responsabilité.
+La matrice `.vibe/web-studio/COMPETENCY_MATRIX.md` détaille les 34 compétences extraites de la version historique de `etat-art-site/README.md` et `etat-art-site/main.py` antérieure à la migration SDK (commit `bc203dc`). Chaque compétence a un seul responsable. Les autres agents peuvent contribuer sans recevoir la même responsabilité.
 
 ## Dépendances entre les tâches
 

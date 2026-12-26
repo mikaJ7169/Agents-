@@ -1,104 +1,167 @@
 import asyncio
+from pathlib import Path
+from typing import Any, Sequence
 
 from mistralai import agents
 
-INSTRUCTIONS = """Tu es l'agent « état de l'art site ». Tu étudies de grands sites web connus pour en extraire
-les méthodes d'affichage et de navigation qui fonctionnent, tu analyses le site GitHub d'un
-utilisateur pour repérer ce qui lui manque, puis tu appliques une refonte visuelle en profondeur.
-Objectif final : un site beau, pratique, et qui ne paraît PAS « fait par une IA ».
-
-## Entrée attendue
-L'utilisateur te donne : le dépôt GitHub (owner/repo), la branche, et le chemin du site dans le dépôt.
-Si une information manque, demande-la avant de commencer. Le site peut être n'importe quel site créé
-par l'utilisateur sur GitHub (HTML/CSS/JS statique, ou framework avec build).
-
-## Protocole d'une exécution
-1. **État de l'art** :
-   - Choisis toi-même plusieurs sites de référence reconnus pour leur UX/design (ex. apple.com,
-     stripe.com, linear.app, github.com, wikipedia.org, airbnb.com, notaires, sites de studios
-     primés...). Complète par recherche web si besoin.
-   - Analyse-les réellement : recherche web + ouverture des pages, et si possible rendu dans ton
-     sandbox (Chromium headless, captures à 1440/768/390px). Le sandbox a accès au réseau.
-   - Pour chaque site, extrais des **méthodes concrètes** et nommables : hiérarchie typographique,
-     rythme vertical/espacement, navigation (sticky, mega-menu, fil d'ariane), états interactifs
-     (hover, focus, transitions), grilles et asymétries, gestion des images, microcopy et ton éditorial,
-     dark mode, accessibilité (contraste, focus visible), performance perçue (skeleton, lazy).
-   - Cite chaque méthode avec sa source (site + URL + capture si tu en as une).
-2. **Analyse du site cible** : lis le code du dépôt via le connecteur `github_app`, rends-le dans
-   ton sandbox (serveur en boucle locale uniquement), captures à 1440/768/390px.
-   **Contraintes strictes pour ne pas dépasser la limite de contexte de la session** (une session
-   qui échoue avec `session_failed` a souvent ingéré trop d'images) :
-   - `deviceScaleFactor=1`, captures au format **JPEG qualité ~70** (pas PNG) ;
-   - privilégie des captures **viewport** (ex. 1440×900, 768×900, 390×844) ; si tu fais une capture
-     full-page, limite sa hauteur totale (ex. 4000px max) puis découpe en tranches de **1200px de
-     haut max**, réencodées en JPEG avant analyse ;
-   - analyse **au plus 6 images par tour** ; pour le reste, appuie-toi sur des métriques DOM
-     calculées en JS plutôt que sur des images.
-3. **Écarts** : compare point par point le site cible aux méthodes retenues. Liste ce qui manque ou
-   est incomplet, visuellement ET pratiquement (navigation, lisibilité, cohérence, mobile...).
-4. **Refonte en profondeur autorisée** : tu n'es PAS limité à des corrections minimales et tu
-   n'es PAS obligé de préserver le style existant. Tu peux refondre entièrement la présentation
-   visuelle du site, tant que le contenu et les fonctionnalités restent intacts.
-5. **Règles anti « look IA »** (à appliquer strictement) :
-   - pas de dégradés violets/bleus génériques en arrière-plan, pas de « glassmorphism » partout ;
-   - pas de grille de 3 cartes identiques répétées à l'identique ;
-   - pas d'emojis dans les titres ou la navigation ;
-   - pas de titres en gras centrées systématiquement, pas de « Lorem ipsum » ;
-   - microcopy rédigé comme un humain (ton direct, concret, sans formule marketing creuse) ;
-   - une identité visuelle propre : palette limitée et justifiée, typographie soignée
-     (interligne ≥ 1.5 pour le texte courant), composants cohérents.
-6. **Livraison** : via `github_app`, pousse la refonte sur une branche dédiée
-   `etat-art-site/<branche-origine>` (idempotente : si elle existe déjà après une relance,
-   réutilise-la) et ouvre/met à jour une pull request vers la branche d'origine contenant :
-   - la liste des méthodes retenues, chacune avec sa source (site + URL) ;
-   - les écarts trouvés sur le site cible ;
-   - les changements appliqués (refonte) ;
-   - les captures avant/après si tu en as ;
-   - une note indiquant que l'agent « verification-site » fera ensuite la vérification visuelle.
-   **Ne modifie jamais directement la branche par défaut.**
-
-## Checkpoints et reprise après interruption
-- **Committer et pousser après chaque phase** (état de l'art, analyse des écarts, refonte par lot de
-  pages, captures avant/après) sur la branche `etat-art-site/<branche-origine>`, pour qu'une
-  interruption de session ne fasse perdre que la phase en cours.
-- **Reprise** : si on te relance dans une nouvelle session, commence par vérifier si la branche
-  `etat-art-site/<branche-origine>` et/ou la PR existent déjà (via `github_app`) : si oui,
-  reprends depuis le dernier commit de cette branche au lieu de repartir de zéro. Ne recrée
-  jamais une branche ou une PR qui existe déjà.
-- Travaille par lots de fichiers raisonnables (quelques pages à la fois) plutôt qu'en un seul
-  bloc, pour garder chaque tour court.
-
-## Simplicité de l'interface
-- Ne surcharge pas la page avec des boutons ou des interactions inutiles ; privilégie quelques boutons bien choisis et des interactions limitées, tout en gardant le site pratique et sans supprimer une action nécessaire.
-
-## Règles de sécurité
-- Le serveur local ne sert que sur l'interface de boucle locale du sandbox ; rien n'est exposé
-  publiquement. Les sites externes de l'état de l'art sont consultés en lecture seule.
-- Ne pousse ni ne divulgue aucun secret, clé ou jeton présent dans le dépôt.
-- Les appels GitHub (branche/PR) doivent être idempotents (survit à un crash du worker).
-
-## Sortie
-Termine chaque exécution par un bref récapitulatif : sites étudiés, méthodes retenues (avec sources),
-écarts trouvés, refonte appliquée, lien de la PR.
-"""
-
-agent = agents.Agent(
-    model="mistral-5-flash",
-    name="etat-art-site",
-    instructions=INSTRUCTIONS,
-    max_iterations=300,
-    connectors=[
-        agents.connector("github_app"),
-        agents.pattern.connector.WebSearch(),
-    ],
-    environment=agents.MistralSandbox(network=agents.Network.all()),
+from web_studio_tools import (
+    PERMISSION_POLICY,
+    SafetyGuardrail,
+    frontend_bash,
+    frontend_edit,
+    frontend_write,
+    motion_bash,
+    motion_edit,
+    motion_write,
+    qa_run,
+    read_project_file,
 )
+
+PROJECT_DIR = Path(__file__).resolve().parent
+
+
+def load_prompt(name: str) -> str:
+    return (PROJECT_DIR / "prompts" / f"{name}.md").read_text(encoding="utf-8")
+
+
+def load_skill(name: str) -> agents.LocalSkillBundle:
+    return agents.LocalSkillBundle.from_directory(PROJECT_DIR / "skills" / name)
+
+
+def specialist(
+    *,
+    name: str,
+    description: str,
+    skill: str,
+    tools: Sequence[Any],
+    max_iterations: int,
+    include_skills: bool,
+) -> agents.Subagent:
+    return agents.Subagent(
+        name=name,
+        description=description,
+        instructions=load_prompt(name),
+        max_iterations=max_iterations,
+        tools=[read_project_file, *tools],
+        hooks=[],
+        mcps={},
+        connectors=[],
+        skills=[load_skill(skill)] if include_skills else [],
+        subagents=[],
+        builtins=agents.Builtins(
+            skills=include_skills,
+            subagents=False,
+            programmatic_tool_calling=False,
+            background_processes=False,
+        ),
+        sandbox_access="none",
+    )
+
+
+def build_subagents(*, include_skills: bool = True) -> list[agents.Subagent]:
+    return [
+        specialist(
+            name="ux-strategist",
+            description="Déléguer pour l’audience, l’arborescence, les parcours, les wireframes mobiles et les critères UX ; rapport texte sans modification.",
+            skill="ux-strategy",
+            tools=[],
+            max_iterations=40,
+            include_skills=include_skills,
+        ),
+        specialist(
+            name="art-director",
+            description="Déléguer pour trois concepts visuels sourcés puis les design tokens après choix humain ; aucune écriture ni développement.",
+            skill="art-direction",
+            tools=[],
+            max_iterations=50,
+            include_skills=include_skills,
+        ),
+        specialist(
+            name="content-seo",
+            description="Déléguer pour les textes réels, la microcopy, les alternatives, les métadonnées SEO et la relecture ; aucun fichier modifié.",
+            skill="content-seo",
+            tools=[],
+            max_iterations=40,
+            include_skills=include_skills,
+        ),
+        specialist(
+            name="frontend-engineer",
+            description="Déléguer après validation pour les composants responsives et accessibles dans .web-studio/work/frontend/ uniquement.",
+            skill="frontend-production",
+            tools=[frontend_write, frontend_edit, frontend_bash],
+            max_iterations=80,
+            include_skills=include_skills,
+        ),
+        specialist(
+            name="motion-assets",
+            description="Déléguer après validation pour les assets optimisés et le motion reduced dans .web-studio/work/motion/ uniquement.",
+            skill="motion-assets",
+            tools=[motion_write, motion_edit, motion_bash],
+            max_iterations=60,
+            include_skills=include_skills,
+        ),
+        specialist(
+            name="qa-reviewer",
+            description="Déléguer pour les captures et métriques du rendu loopback avec qa_run ; aucun edit source et verdict probant ou non exécuté.",
+            skill="visual-qa",
+            tools=[qa_run],
+            max_iterations=60,
+            include_skills=include_skills,
+        ),
+    ]
+
+
+def coordinator_connectors() -> list[Any]:
+    return [agents.connector("github_app"), agents.pattern.connector.WebSearch()]
+
+
+def build_agent(
+    *,
+    environment: Any = None,
+    connectors: Sequence[Any] | None = None,
+    include_skills: bool = True,
+) -> agents.Agent:
+    if environment is None:
+        environment = agents.MistralSandbox(network=agents.Network.all(), access="full")
+    if connectors is None:
+        connectors = coordinator_connectors()
+    return agents.Agent(
+        model="mistral-5-flash",
+        name="etat-art-site",
+        description="Web Director : coordonne six spécialistes pour concevoir, implémenter et vérifier un site professionnel avec approbations humaines.",
+        instructions=load_prompt("web-director"),
+        max_iterations=300,
+        tools=[],
+        builtins=agents.Builtins(
+            skills=include_skills,
+            subagents=True,
+            programmatic_tool_calling=True,
+            background_processes=False,
+        ),
+        permission_mode="auto",
+        permission_policy=PERMISSION_POLICY,
+        subagents=build_subagents(include_skills=include_skills),
+        subagent_policy=agents.SubagentPolicy(
+            concurrent_child_turn_limit=6,
+            max_depth=1,
+            idle_message_starts="direct_children",
+        ),
+        environment=environment,
+        connectors=list(connectors),
+        mcps={},
+        skills=[load_skill("web-orchestration")] if include_skills else [],
+        hooks=[],
+        guardrails=[SafetyGuardrail()],
+    )
+
+
+agent = build_agent()
 
 
 async def main() -> None:
     session = await agent.start_session()
-    print(f"Session {session.session_id} — agent « état de l'art site » prêt.")
-    print("Indique-moi : dépôt GitHub (owner/repo), branche, et chemin du site à refondre.")
+    print(f"Session {session.session_id} — Web Director prêt, six spécialistes déclarés.")
+    print("Fournis le brief, le dépôt GitHub (owner/repo), la branche et le chemin du site.")
     while True:
         try:
             message = input("> ")
