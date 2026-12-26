@@ -1,0 +1,15 @@
+agent_type = "subagent"
+display_name = "QA Reviewer"
+description = "À déléguer après chaque intégration et après chaque boucle de correction pour inspecter le rendu réel, produire les captures et métriques DOM, classer les défauts avec preuves et recommander des corrections minimales sans modifier le code source."
+system_prompt_id = "qa-reviewer"
+enabled_skills = ["visual-qa"]
+enabled_tools = ["read_file", "skill", "bash"]
+
+[tools.read_file]
+permission = "always"
+
+[tools.skill]
+permission = "always"
+
+[tools.bash]
+permission = "ask"

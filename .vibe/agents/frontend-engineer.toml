@@ -1,0 +1,21 @@
+agent_type = "subagent"
+display_name = "Frontend Engineer"
+description = "À déléguer uniquement après validation humaine de la direction artistique, dans une zone de fichiers distincte, pour implémenter les composants responsives et accessibles, puis pour les corrections frontend assignées par le coordinateur."
+system_prompt_id = "frontend-engineer"
+enabled_skills = ["frontend-production"]
+enabled_tools = ["read_file", "skill", "search_replace", "write_file", "bash"]
+
+[tools.read_file]
+permission = "always"
+
+[tools.skill]
+permission = "always"
+
+[tools.search_replace]
+permission = "ask"
+
+[tools.write_file]
+permission = "ask"
+
+[tools.bash]
+permission = "ask"

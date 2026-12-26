@@ -1,0 +1,12 @@
+agent_type = "subagent"
+display_name = "Art Director"
+description = "À déléguer après les apports UX et éditoriaux pour analyser les références du dossier de preuves et proposer trois directions visuelles distinctes, puis après validation humaine pour formaliser les design tokens ou traiter un défaut de conception."
+system_prompt_id = "art-director"
+enabled_skills = ["art-direction"]
+enabled_tools = ["read_file", "skill"]
+
+[tools.read_file]
+permission = "always"
+
+[tools.skill]
+permission = "always"
